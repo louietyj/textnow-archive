@@ -1,0 +1,21 @@
+name = "textnow-archive"
+main = "src/worker.ts"
+compatibility_date = "2025-09-15"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+# Preview URLs would serve old versions with the live secrets.
+preview_urls = false
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "textnow-archive"
+database_id = "da2f74cc-f684-4815-8505-aa6b690904b1"
+migrations_dir = "migrations"
+
+# Secrets (wrangler secret put; never commit values):
+#   INGEST_TOKEN    the phone's: adds notifications only
+#   ADMIN_TOKEN     imports, retractions, rebuilds
+#   MCP_AUTH_TOKEN  read tools
