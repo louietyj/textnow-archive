@@ -124,9 +124,43 @@ export class Archive {
       }
     }
     if (writes.length > 0) await this.db.batch(writes);
-    if (source !== "notif") await this.reconcile(observations.map((o) => o.contact).concat(
-      ex.conversations.map((c) => c.contact)));
+    if (source !== "notif") {
+      await this.reconcile(observations.map((o) => o.contact).concat(ex.conversations.map((c) => c.contact)));
+      await this.reconcileNames(observations);
+    }
     return { seq: entry.seq, observations: observations.length, claims: ex.claims.length };
+  }
+
+  /**
+   * TextNow's website doesn't know the phone's contact names, so tie a name-titled notification by text:
+   * one authoritative message with the same text nearby is that message, and the name joins its number.
+   */
+  private async reconcileNames(obs: Observation[]): Promise<void> {
+    if (obs.length === 0) return;
+    const times = obs.map((o) => o.sentAt).sort();
+    const { results: loose } = await this.db.prepare(
+      "SELECT * FROM messages WHERE authoritative = 0 AND contact LIKE 'name:%' AND sent_at BETWEEN ? AND ?",
+    ).bind(shift(times[0], -MATCH_WINDOW_MS), shift(times[times.length - 1], MATCH_WINDOW_MS)).all<Row>();
+    if (loose.length === 0) return;
+    const writes: D1StatementLike[] = [];
+    for (const n of loose) {
+      const matches = obs.filter((o) => sameBody(o.body, n.body)
+        && Math.abs(ms(o.sentAt) - ms(n.sent_at)) <= MATCH_WINDOW_MS);
+      if (new Set(matches.map((o) => o.contact)).size !== 1) continue;
+      const contact = matches[0].contact;
+      const name = n.contact.slice("name:".length);
+      writes.push(
+        this.db.prepare(
+          `INSERT INTO conversations (contact, name) VALUES (?, ?)
+           ON CONFLICT (contact) DO UPDATE SET name = COALESCE(conversations.name, excluded.name)`,
+        ).bind(contact, name),
+        this.db.prepare("UPDATE messages SET contact = ?, contact_name = COALESCE(contact_name, ?) WHERE contact = ?")
+          .bind(contact, name, n.contact),
+      );
+    }
+    if (writes.length === 0) return;
+    await this.db.batch(writes);
+    await this.reconcile(obs.map((o) => o.contact));
   }
 
   /** A notification titled with a name gets the conversation's number when the name is unique. */

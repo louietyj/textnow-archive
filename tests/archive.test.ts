@@ -143,6 +143,18 @@ describe("dedupe and provenance", () => {
     expect(conv.messages[0].seen_in).toEqual(["har-1", "notif#2"]);
   });
 
+  it("ties a notification titled with a name the HAR never mentions by its text, and learns the name", async () => {
+    const { archive, reader } = setup();
+    await archive.append(notif("Bobby", "the cleaning is friday", "2026-11-25T09:00:04Z"));
+    await archive.append(har1); // Bob's conversation carries no name
+    const conv = await reader.conversation(BOB, {});
+    expect(conv.name).toBe("Bobby");
+    expect(conv.messages).toHaveLength(1);
+    expect(conv.messages[0].seen_in).toEqual(["notif#1", "har-1"]);
+    await archive.append(notif("Bobby", "see you", "2026-12-05T08:00:00Z"));
+    expect((await reader.conversation(BOB, {})).messages.map((m) => m.body)).toContain("see you");
+  });
+
   it("keeps a notification nothing else saw, in an incomplete period", async () => {
     const { archive, reader } = setup();
     await archive.append(har1);
