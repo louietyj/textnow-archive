@@ -53,6 +53,22 @@ npm run import -- retract <import_id>       # then rebuilds
 From a HAR only the message and conversation-list responses are kept; request headers and
 cookies never leave the machine.
 
+## Phone (Tasker)
+
+The logic lives in `tasker/textnow-archive.js`; the Tasker profile only runs it.
+
+1. Grant Tasker notification access:
+   `cmd notification allow_listener net.dinglisch.android.taskerm/.NotificationListenerService`
+2. Put the script on the phone with `__INGEST_TOKEN__` replaced by `INGEST_TOKEN`, at
+   `/sdcard/Tasker/textnow-archive.js` (compare `md5sum` on both ends). A file written from the shell
+   is owned by `com.android.shell` in MediaProvider, and Tasker can't read it. Hand it to Tasker:
+   `content update --uri content://media/external/file --bind owner_package_name:s:net.dinglisch.android.taskerm --where "_data='/storage/emulated/0/Tasker/textnow-archive.js'"`
+3. Profile "TextNow Archive": Event → UI → Notification, Owner Application TextNow, **New Only off**
+   (TextNow updates one notification per conversation, so later messages arrive as updates); task with
+   one Code → JavaScript action, Path `/sdcard/Tasker/textnow-archive.js`.
+
+Changing behaviour is editing the script and pushing it again; the profile stays as is.
+
 ## Development
 
 ```bash
